@@ -4,7 +4,7 @@ Source package: `org.mass4.turian.android`.
 
 ## Screenshots
 
-![Build Profiles panel in Studio with an Android Client profile and a ready Android toolchain](Brick~/Presentation/screenshot-1.png)
+![Build Profiles panel in Studio with an Android Client profile and a ready Android toolchain](Presentation~/screenshot-1.png)
 
 Exports Turian games as Android CoreCLR applications (.NET 11): an APK, plus an App Bundle for release builds, with the game's content read in place from the APK, touch input, safe areas, the activity lifecycle and logcat logging. Desktop export ships with the editor; this brick adds Android to a project that wants it.
 

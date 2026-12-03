@@ -9,11 +9,13 @@ namespace Turian.Editor.Core;
 public sealed class AndroidToolchainSettings
 {
     /// <summary>The Android SDK folder; empty finds it.</summary>
+    [MASS4.Attributes.FolderPath]
     [Gaya.EditorSetting("Android SDK", Description = "Leave empty to find it: ANDROID_HOME, ANDROID_SDK_ROOT, then the "
                                                 + "folders Android Studio and the command-line tools install to.")]
     public string SdkDirectory { get; set; } = "";
 
     /// <summary>The JDK folder; empty finds it.</summary>
+    [MASS4.Attributes.FolderPath]
     [Gaya.EditorSetting("JDK", Description = "Leave empty to find it: JAVA_HOME, the JDK bundled with Android Studio, then "
                                         + "installed JDKs, version 17 or newer.")]
     public string JdkDirectory { get; set; } = "";

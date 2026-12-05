@@ -17,6 +17,9 @@
       "SkiaSharp.NativeAssets.Android": "4.158.0"
     }
   },
+  "nuget": {
+    "MASS4.Attributes": "7.3.0"
+  },
   "categories": [
     "turian:platform"
   ],

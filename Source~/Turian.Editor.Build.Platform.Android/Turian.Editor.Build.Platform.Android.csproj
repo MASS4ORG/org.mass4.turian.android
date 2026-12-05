@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(SolutionDir)/Turian/Editor/Core/Turian.Editor.Core.csproj" />
+    <PackageReference Include="MASS4.Attributes" Version="7.3.0" />
     <ProjectReference Include="../Turian.Android.Dependencies/Turian.Android.Dependencies.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Build" Version="18.11.0" ExcludeAssets="runtime" PrivateAssets="all" NoWarn="NU1701" />
     <PackageReference Include="Microsoft.Build.Framework" Version="18.11.0" ExcludeAssets="runtime" PrivateAssets="all" NoWarn="NU1701" />

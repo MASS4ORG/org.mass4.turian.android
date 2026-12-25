@@ -29,7 +29,10 @@ public sealed class AndroidPlayer(AndroidSurfaceHost surface, BufferedInputSourc
             renderer.Initialize();
             var presenter = PlayerFrames.CreatePresenter(UiPresenters.Find(), vulkan, input, runtime.Services);
             using var frames = new PlayerFrames(runtime, presenter, () => surface.FramebufferSize,
-                texture => renderer.OverlayTexture = texture, renderer.Render, surface.Close);
+                texture => renderer.OverlayTexture = texture, renderer.Render, surface.Close)
+            {
+                SetWorldUiSource = source => renderer.WorldUiSource = source,
+            };
             surface.Resized += Resize;
             try
             {

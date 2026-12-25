@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
@@ -9,7 +9,7 @@
     <ProjectReference Include="$(SolutionDir)/Turian/Packages/org.mass4.turian.vulkan/Source~/Turian.Engine.Vulkan/Turian.Engine.Vulkan.csproj" />
     <ProjectReference Include="../Turian.Android.Host/Turian.Android.Host.csproj" />
     <!-- Not older than Turian's desktop platform (Editor/CLI/Platform), or the export restore fails with NU1605. -->
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
   </ItemGroup>
   <Import Project="$(SolutionDir)/Turian/Editor/Core/Build/Settings/RuntimeDependencies.targets" />
 </Project>

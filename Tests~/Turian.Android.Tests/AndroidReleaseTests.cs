@@ -165,6 +165,26 @@ public sealed class AndroidReleaseTests : IDisposable
         Assert.Contains("@mipmap/appicon", File.ReadAllText(Path.Combine(export, "AndroidManifest.xml")));
     }
 
+    /// <summary>Launcher files copied read-only from a store brick are made writable and the manifest rewritten.</summary>
+    [Fact]
+    public void ReadOnlyLauncherCopiesBecomeWritable()
+    {
+        var export = Directory.CreateDirectory(Path.Combine(directory, "export")).FullName;
+        var manifest = Path.Combine(export, "AndroidManifest.xml");
+        var activity = Path.Combine(export, "MainActivity.cs");
+        File.WriteAllText(manifest,
+            """<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application /></manifest>""");
+        File.WriteAllText(activity, string.Empty);
+        File.SetAttributes(manifest, FileAttributes.ReadOnly);
+        File.SetAttributes(activity, FileAttributes.ReadOnly);
+
+        Assert.True(AndroidIcons.Write(ProjectWithIcon(), export));
+
+        Assert.False(new FileInfo(manifest).IsReadOnly);
+        Assert.False(new FileInfo(activity).IsReadOnly);
+        Assert.Contains("@mipmap/appicon", File.ReadAllText(manifest));
+    }
+
     /// <summary>A project without an icon leaves no stale resources behind.</summary>
     [Fact]
     public void WithoutAnIconResourcesAreRemoved()

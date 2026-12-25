@@ -1,0 +1,10 @@
+{
+  "packages": {
+    "MASS4.Attributes": {
+      "version": "7.3.1",
+      "files": [
+        "Attributes.dll"
+      ]
+    }
+  }
+}

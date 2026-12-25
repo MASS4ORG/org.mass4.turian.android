@@ -27,6 +27,13 @@ public static class AndroidIcons
     public static bool Write(IAppSettings settings, string exportDirectory)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        // The launcher files copied from a store-installed brick keep its read-only attribute, which would stop this
+        // export rewriting the manifest and the next one replacing the copies.
+        foreach (var copied in new DirectoryInfo(exportDirectory).GetFiles())
+        {
+            copied.IsReadOnly = false;
+        }
+
         var resources = Path.Combine(exportDirectory, ResourceDirectory);
         if (Directory.Exists(resources))
         {

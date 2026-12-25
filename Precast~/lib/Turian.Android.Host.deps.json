@@ -1,0 +1,32 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "Turian.Android.Host/1.0.0.0": {
+        "runtime": {
+          "Turian.Android.Host.dll": {}
+        }
+      },
+      "MASS4.Attributes/7.3.1": {
+        "runtime": {
+          "Attributes.dll": {}
+        }
+      }
+    }
+  },
+  "libraries": {
+    "Turian.Android.Host/1.0.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "MASS4.Attributes/7.3.1": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

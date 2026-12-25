@@ -1,13 +1,18 @@
 using System.Runtime.InteropServices;
 using System.Threading;
 using Android.App;
+using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Runtime;
+using Android.Text;
+using Android.Views.InputMethods;
 using Android.Views;
+using Android.Widget;
 using Android.Window;
 using Microsoft.Extensions.Logging;
 using EngineApplication = Turian.Engine.Core.Application;
+using ICharSequence = Java.Lang.ICharSequence;
 
 namespace Turian.Android;
 
@@ -28,7 +33,13 @@ public class MainActivity : Activity, ISurfaceHolderCallback
     readonly BufferedInputSource input = new();
     Thread? gameThread;
     BackCallback? back;
+    TextInputView? textInputView;
     bool backQuits;
+    volatile bool resumed;
+    volatile bool hasSurface;
+    volatile bool textInputRequested;
+    int textInputGeneration;
+    int lifecycleGeneration;
 
     /// <summary>Supplies the key for encrypted OAP packages before any content is opened.</summary>
     /// <returns>A 32-byte key, or null for unencrypted content.</returns>
@@ -48,7 +59,27 @@ public class MainActivity : Activity, ISurfaceHolderCallback
             touch.Handled = true;
         };
         view.SetOnApplyWindowInsetsListener(new InsetsListener(ForwardInsets));
-        SetContentView(view);
+        var root = new FrameLayout(this);
+        root.AddView(view, new FrameLayout.LayoutParams(-1, -1));
+        textInputView = new TextInputView(this, AcceptCommittedText, ForwardTextKey);
+        textInputView.Focusable = true;
+        textInputView.FocusableInTouchMode = true;
+        textInputView.Alpha = 0;
+        textInputView.Visibility = ViewStates.Invisible;
+        textInputView.ImportantForAccessibility = ImportantForAccessibility.No;
+        root.AddView(textInputView, new FrameLayout.LayoutParams(1, 1));
+        SetContentView(root);
+        input.TextInputActivityChanged = active =>
+        {
+            var lifecycle = Volatile.Read(ref lifecycleGeneration);
+            RunOnUiThread(() =>
+            {
+                if (lifecycle == Volatile.Read(ref lifecycleGeneration))
+                {
+                    SetTextInputActive(active);
+                }
+            });
+        };
         back = new BackCallback(() => surface.Post(() =>
         {
             if (backQuits)
@@ -70,17 +101,22 @@ public class MainActivity : Activity, ISurfaceHolderCallback
     protected override void OnResume()
     {
         base.OnResume();
+        resumed = true;
         Window!.InsetsController?.Hide(WindowInsets.Type.SystemBars());
         if (Window.InsetsController is { } controller)
         {
             controller.SystemBarsBehavior = (int)WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
         }
         surface?.SetPaused(false);
+        UpdateTextInputVisibility();
     }
 
     /// <inheritdoc />
     protected override void OnPause()
     {
+        resumed = false;
+        Interlocked.Increment(ref lifecycleGeneration);
+        DeactivateTextInput();
         surface?.Post(input.Clear);
         surface?.SetPaused(true);
         base.OnPause();
@@ -89,6 +125,8 @@ public class MainActivity : Activity, ISurfaceHolderCallback
     /// <inheritdoc />
     protected override void OnDestroy()
     {
+        DeactivateTextInput();
+        input.TextInputActivityChanged = null;
         if (back is not null)
         {
             OnBackInvokedDispatcher.UnregisterOnBackInvokedCallback(back);
@@ -102,9 +140,11 @@ public class MainActivity : Activity, ISurfaceHolderCallback
     /// <inheritdoc />
     public void SurfaceCreated(ISurfaceHolder holder)
     {
+        hasSurface = true;
         var native = NativeWindow.FromSurface(JNIEnv.Handle, holder.Surface!.Handle);
         var frame = holder.SurfaceFrame!;
         surface!.Attach(native, new Int2(frame.Width(), frame.Height()));
+        UpdateTextInputVisibility();
     }
 
     /// <inheritdoc />
@@ -112,7 +152,94 @@ public class MainActivity : Activity, ISurfaceHolderCallback
         surface?.Resize(new Int2(width, height));
 
     /// <inheritdoc />
-    public void SurfaceDestroyed(ISurfaceHolder holder) => surface?.Detach();
+    public void SurfaceDestroyed(ISurfaceHolder holder)
+    {
+        hasSurface = false;
+        Interlocked.Increment(ref lifecycleGeneration);
+        DeactivateTextInput();
+        surface?.Detach();
+    }
+
+    void SetTextInputActive(bool active)
+    {
+        if (active && (!resumed || !hasSurface || IsFinishing || IsDestroyed))
+        {
+            return;
+        }
+        textInputRequested = active;
+        if (active)
+        {
+            UpdateTextInputVisibility();
+        }
+        else
+        {
+            DeactivateTextInput();
+        }
+    }
+
+    void UpdateTextInputVisibility()
+    {
+        if (!textInputRequested || !resumed || !hasSurface || textInputView is null || IsFinishing || IsDestroyed)
+        {
+            return;
+        }
+        var generation = Interlocked.Increment(ref textInputGeneration);
+        textInputView.SetInputGeneration(generation);
+        textInputView.Visibility = ViewStates.Visible;
+        textInputView.RequestFocus();
+        textInputView.Post(() =>
+        {
+            if (generation == Volatile.Read(ref textInputGeneration) && textInputRequested && resumed && hasSurface)
+            {
+                (GetSystemService(InputMethodService) as InputMethodManager)?.ShowSoftInput(textInputView,
+                    ShowFlags.Implicit);
+            }
+        });
+    }
+
+    void DeactivateTextInput()
+    {
+        Interlocked.Increment(ref textInputGeneration);
+        if (textInputView is null)
+        {
+            return;
+        }
+        textInputView.SetInputGeneration(textInputGeneration);
+        (GetSystemService(InputMethodService) as InputMethodManager)?.HideSoftInputFromWindow(
+            textInputView.WindowToken, HideSoftInputFlags.None);
+        textInputView.ClearFocus();
+        textInputView.Visibility = ViewStates.Invisible;
+    }
+
+    void AcceptCommittedText(int generation, string text)
+    {
+        if (generation == Volatile.Read(ref textInputGeneration) && textInputRequested && resumed && hasSurface
+            && text.Length > 0)
+        {
+            surface?.Post(() =>
+            {
+                if (generation == Volatile.Read(ref textInputGeneration) && textInputRequested && resumed && hasSurface)
+                {
+                    input.TypeText(text);
+                }
+            });
+        }
+    }
+
+    void ForwardTextKey(int generation, Silk.NET.Input.Key key)
+    {
+        if (generation == Volatile.Read(ref textInputGeneration) && textInputRequested && resumed && hasSurface)
+        {
+            surface?.Post(() =>
+            {
+                if (generation == Volatile.Read(ref textInputGeneration) && textInputRequested && resumed && hasSurface)
+                {
+                    input.PushKeyDown(key);
+                    input.PushKeyUp(key);
+                }
+            });
+        }
+    }
 
     void ForwardTouch(MotionEvent motion)
     {
@@ -216,6 +343,96 @@ public class MainActivity : Activity, ISurfaceHolderCallback
     {
         /// <inheritdoc />
         public void OnBackInvoked() => callback();
+    }
+
+    sealed class TextInputView(Context context, Action<int, string> commit, Action<int, Silk.NET.Input.Key> key)
+        : View(context)
+    {
+        int generation;
+
+        public void SetInputGeneration(int value) => generation = value;
+
+        public override bool OnCheckIsTextEditor() => true;
+
+        public override IInputConnection? OnCreateInputConnection(EditorInfo? outAttrs)
+        {
+            if (outAttrs is null)
+            {
+                return null;
+            }
+            outAttrs.InputType = InputTypes.ClassText | InputTypes.TextFlagNoSuggestions;
+            outAttrs.ImeOptions = (ImeFlags)ImeAction.Done | ImeFlags.NoExtractUi | ImeFlags.NoPersonalizedLearning;
+            return new TextInputConnection(this, generation, commit, key);
+        }
+    }
+
+    sealed class TextInputConnection(View target, int generation, Action<int, string> commit,
+        Action<int, Silk.NET.Input.Key> key) : BaseInputConnection(target, false)
+    {
+        string? composingText;
+
+        public override bool CommitText(ICharSequence? text, int newCursorPosition)
+        {
+            composingText = null;
+            if (text is not null)
+            {
+                commit(generation, text.ToString() ?? string.Empty);
+            }
+            return true;
+        }
+
+        public override bool SetComposingText(ICharSequence? text, int newCursorPosition)
+        {
+            composingText = text?.ToString();
+            return true;
+        }
+
+        public override bool FinishComposingText()
+        {
+            if (composingText is { Length: > 0 } text)
+            {
+                commit(generation, text);
+            }
+            composingText = null;
+            return true;
+        }
+
+        public override bool DeleteSurroundingText(int beforeLength, int afterLength)
+        {
+            for (var index = 0; index < beforeLength; index++)
+            {
+                key(generation, Silk.NET.Input.Key.Backspace);
+            }
+            return true;
+        }
+
+        public override bool DeleteSurroundingTextInCodePoints(int beforeLength, int afterLength) =>
+            DeleteSurroundingText(beforeLength, afterLength);
+
+        public override bool PerformEditorAction(ImeAction actionCode)
+        {
+            FinishComposingText();
+            key(generation, Silk.NET.Input.Key.Enter);
+            return true;
+        }
+
+        public override bool SendKeyEvent(KeyEvent? e)
+        {
+            if (e?.Action == KeyEventActions.Down)
+            {
+                if (e.KeyCode == Keycode.Del)
+                {
+                    key(generation, Silk.NET.Input.Key.Backspace);
+                    return true;
+                }
+                if (e.KeyCode is Keycode.Enter or Keycode.NumpadEnter)
+                {
+                    key(generation, Silk.NET.Input.Key.Enter);
+                    return true;
+                }
+            }
+            return base.SendKeyEvent(e);
+        }
     }
 }
 

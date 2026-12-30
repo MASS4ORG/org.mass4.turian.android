@@ -18,7 +18,7 @@
     }
   },
   "nuget": {
-    "MASS4.Attributes": "7.10.0"
+    "MASS4.Attributes": "8.0.0"
   },
   "categories": [
     "turian:platform"

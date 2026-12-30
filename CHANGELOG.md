@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Change: take sizes from the theme
 - Fixed: an install no longer waits for minutes on a device adb lost; the adb server is restarted.
 - Fixed: cancelling an export stops the running install.
 

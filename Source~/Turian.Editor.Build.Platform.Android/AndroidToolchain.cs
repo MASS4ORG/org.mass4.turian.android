@@ -14,6 +14,7 @@ public static class AndroidToolchain
 
     static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15);
     static readonly TimeSpan InstallTimeout = TimeSpan.FromMinutes(10);
+    static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(5);
 
     static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
@@ -207,13 +208,59 @@ public static class AndroidToolchain
     static string Describe(IReadOnlyList<AdbDevice> devices) =>
         devices.Count == 0 ? "none" : string.Join(", ", devices.Select(static device => device.Name));
 
+    /// <summary>
+    /// Makes sure a device answers, restarting the adb server once when it does not. A server that runs for hours, such as
+    /// Unity's, can stop hearing a device it still lists as ready, and an install then waits without sending a byte.
+    /// </summary>
+    /// <param name="adb">The adb executable.</param>
+    /// <param name="device">The device's serial.</param>
+    /// <param name="cancellationToken">Stops waiting for the device.</param>
+    /// <param name="timeout">How long one answer may take; five seconds by default.</param>
+    /// <returns>True when the server had to be restarted.</returns>
+    /// <exception cref="InvalidOperationException">The device does not answer a new server either.</exception>
+    public static bool EnsureAnswers(string adb, string device, CancellationToken cancellationToken = default,
+        TimeSpan? timeout = null)
+    {
+        if (Answers(adb, device, timeout ?? AnswerTimeout, cancellationToken))
+        {
+            return false;
+        }
+
+        try
+        {
+            // The next command starts a new server, which finds the connected devices again.
+            Run(adb, ["kill-server"], QueryTimeout, cancellationToken);
+            Run(adb, ["-s", device, "wait-for-device"], QueryTimeout, cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            // The answer below decides.
+        }
+
+        return Answers(adb, device, timeout ?? AnswerTimeout, cancellationToken) ? true : throw new InvalidOperationException(
+            $"{device} is connected but does not answer. Unplug it, connect it again, then build again.");
+    }
+
+    static bool Answers(string adb, string device, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Run(adb, ["-s", device, "shell", "true"], timeout, cancellationToken).ExitCode == 0;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Installs an APK on a device, replacing an installed copy.</summary>
     /// <param name="adb">The adb executable.</param>
     /// <param name="device">The device's serial.</param>
     /// <param name="package">The APK.</param>
-    public static void Install(string adb, string device, string package)
+    /// <param name="cancellationToken">Stops the installation.</param>
+    public static void Install(string adb, string device, string package, CancellationToken cancellationToken = default)
     {
-        var result = Run(adb, ["-s", device, "install", "-r", "--streaming", package], InstallTimeout);
+        var result = Run(adb, ["-s", device, "install", "-r", "--streaming", package], InstallTimeout, cancellationToken);
         if (InstallFailure(result.Output + result.Error) is { } failure)
         {
             throw new InvalidOperationException(failure);
@@ -256,14 +303,16 @@ public static class AndroidToolchain
     /// <param name="adb">The adb executable.</param>
     /// <param name="device">The device's serial.</param>
     /// <param name="applicationId">The application id.</param>
+    /// <param name="cancellationToken">Stops waiting for the start.</param>
     /// <returns>How long the start took in milliseconds, when the device reports it.</returns>
-    public static int? Start(string adb, string device, string applicationId)
+    public static int? Start(string adb, string device, string applicationId, CancellationToken cancellationToken = default)
     {
         var resolved = Run(adb, ["-s", device, "shell", "cmd", "package", "resolve-activity", "--brief", "-c",
-            "android.intent.category.LAUNCHER", applicationId], QueryTimeout).Checked("resolve-activity");
+            "android.intent.category.LAUNCHER", applicationId], QueryTimeout, cancellationToken).Checked("resolve-activity");
         var component = LauncherComponent(resolved, applicationId) ?? throw new InvalidOperationException(
             $"{applicationId} has no launcher activity on {device}; is it installed?");
-        var started = ParseStart(Run(adb, ["-s", device, "shell", "am", "start", "-W", "-n", component], InstallTimeout)
+        var started = ParseStart(Run(adb, ["-s", device, "shell", "am", "start", "-W", "-n", component], InstallTimeout,
+                cancellationToken)
             .Checked("am start"));
         return started.Ok ? started.TotalMilliseconds : throw new InvalidOperationException(
             $"{applicationId} did not start on {device}: {started.Error}");
@@ -390,12 +439,17 @@ public static class AndroidToolchain
         return start;
     }
 
-    static AdbResult Run(string adb, IReadOnlyList<string> arguments, TimeSpan timeout)
+    static AdbResult Run(string adb, IReadOnlyList<string> arguments, TimeSpan timeout,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         using var process = Process.Start(Start(adb, arguments)) ?? throw new InvalidOperationException($"Could not start {adb}.");
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(timeout))
+        using var stop = cancellationToken.Register(() => process.Kill(entireProcessTree: true));
+        var exited = process.WaitForExit(timeout);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!exited)
         {
             process.Kill(entireProcessTree: true);
             throw new TimeoutException(

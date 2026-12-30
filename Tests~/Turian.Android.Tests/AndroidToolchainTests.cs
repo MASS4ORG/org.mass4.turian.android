@@ -51,6 +51,46 @@ public sealed class AndroidToolchainTests : IDisposable
     static Func<string, string?> Variables(params (string Name, string Value)[] values) =>
         name => values.FirstOrDefault(value => value.Name == name).Value;
 
+    /// <summary>
+    /// A device adb lists but no longer hears gets a new adb server; one that stays silent fails with what to do, and
+    /// cancelling stops a running install.
+    /// </summary>
+    [Fact]
+    public async Task SilentDevicesRestartTheServerAndInstallsCanBeCancelled()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Uses a POSIX shell.");
+            return;
+        }
+
+        var adb = Path.Combine(root, "adb");
+        var restarted = Path.Combine(root, "restarted");
+        await File.WriteAllTextAsync(adb, $"""
+            #!/bin/sh
+            case "$*" in
+              kill-server) [ -e '{root}/dead' ] || touch '{restarted}' ;;
+              *shell*) [ -e '{restarted}' ] || exec sleep 60 ;;
+              *install*) exec sleep 60 ;;
+            esac
+            """, TestContext.Current.CancellationToken);
+        File.SetUnixFileMode(adb, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var answer = TimeSpan.FromSeconds(1);
+        var token = TestContext.Current.CancellationToken;
+
+        await File.WriteAllTextAsync(Path.Combine(root, "dead"), "", token);
+        var silent = Assert.Throws<InvalidOperationException>(() => AndroidToolchain.EnsureAnswers(adb, "phone", token, answer));
+        Assert.Contains("Unplug it", silent.Message);
+
+        File.Delete(Path.Combine(root, "dead"));
+        Assert.True(AndroidToolchain.EnsureAnswers(adb, "phone", token, answer));
+        Assert.False(AndroidToolchain.EnsureAnswers(adb, "phone", token, answer));
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        var install = Task.Run(() => AndroidToolchain.Install(adb, "phone", "game.apk", cancellation.Token), token);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => install.WaitAsync(TimeSpan.FromSeconds(10), token));
+    }
+
     /// <summary>The configured SDK wins, then ANDROID_HOME, ANDROID_SDK_ROOT and the usual folders; empty folders are skipped.</summary>
     [Fact]
     public void SdkSearchFollowsTheUsersChoiceThenTheEnvironmentThenTheUsualFolders()

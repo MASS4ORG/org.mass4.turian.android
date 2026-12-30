@@ -361,9 +361,14 @@ public sealed partial class AndroidBuildPlatform : IBuildPlatform
         {
             var serial = AndroidToolchain.ChooseDevice(AndroidToolchain.ListAllDevices(adb),
                 string.IsNullOrWhiteSpace(device) ? Settings.Device : device);
+            if (AndroidToolchain.EnsureAnswers(adb, serial, cancellationToken))
+            {
+                context.Logger.LogWarning("{Device} did not answer, so the adb server was restarted", serial);
+            }
+
             context.Logger.LogInformation("Installing {Package} on {Device}", Path.GetFileName(package), serial);
-            AndroidToolchain.Install(adb, serial, package);
-            if (AndroidToolchain.Start(adb, serial, application) is { } milliseconds)
+            AndroidToolchain.Install(adb, serial, package, cancellationToken);
+            if (AndroidToolchain.Start(adb, serial, application, cancellationToken) is { } milliseconds)
             {
                 context.Logger.LogInformation("Started {Application} on {Device} in {Milliseconds} ms", application,
                     serial, milliseconds);

@@ -16,7 +16,7 @@ public sealed class AndroidNativeLibraryValidatorTests
             {
                 foreach (var name in new[]
                 {
-                    "projectSettings.json", "usercode.typeids.json", "Content/assetCatalog.json", "Content/example.oap",
+                    "projectSettings.json", "usercode.typeids.json", "Content/example.oap",
                 })
                 {
                     using var entry = archive.CreateEntry("assets/" + name, CompressionLevel.NoCompression).Open();
@@ -53,7 +53,7 @@ public sealed class AndroidNativeLibraryValidatorTests
             {
                 foreach (var name in new[]
                 {
-                    "projectSettings.json", "usercode.typeids.json", "Content/assetCatalog.json", "Content/example.oap",
+                    "projectSettings.json", "usercode.typeids.json", "Content/example.oap",
                 })
                 {
                     using var entry = archive.CreateEntry("assets/" + name, CompressionLevel.NoCompression).Open();

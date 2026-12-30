@@ -41,10 +41,6 @@ public class MainActivity : Activity, ISurfaceHolderCallback
     int textInputGeneration;
     int lifecycleGeneration;
 
-    /// <summary>Supplies the key for encrypted OAP packages before any content is opened.</summary>
-    /// <returns>A 32-byte key, or null for unencrypted content.</returns>
-    protected virtual byte[]? GetContentKey() => null;
-
     /// <inheritdoc />
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -280,7 +276,6 @@ public class MainActivity : Activity, ISurfaceHolderCallback
             logger.LogInformation("Starting the engine.");
             var package = PackageManager!.GetPackageInfo(PackageName!, PackageManager.PackageInfoFlags.Of(0L))!;
             var content = new ApkContentDirectory(Assets!, PackageName!, package.LongVersionCode);
-            OapRuntimeKey.Set(GetContentKey());
             PrecastAssemblies.Load(content, "usercode.typeids.json", logger);
             TypeRegistry.RegisterFromManifest(content, "usercode.typeids.json", logger);
             var context = new GamePlayerContext(FilesDir!.AbsolutePath, logger,
@@ -299,7 +294,6 @@ public class MainActivity : Activity, ISurfaceHolderCallback
         finally
         {
             surface!.Dispose();
-            OapRuntimeKey.Set(null);
             Log.Shutdown();
             RunOnUiThread(() =>
             {

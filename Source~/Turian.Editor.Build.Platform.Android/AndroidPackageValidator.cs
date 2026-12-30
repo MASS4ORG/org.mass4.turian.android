@@ -43,7 +43,7 @@ public static class AndroidPackageValidator
         var storedPackages = 0;
         var required = new HashSet<string>(StringComparer.Ordinal)
         {
-            "assets/projectSettings.json", "assets/usercode.typeids.json", "assets/Content/assetCatalog.json",
+            "assets/projectSettings.json", "assets/usercode.typeids.json",
         };
         for (var i = 0; i < count; i++)
         {
@@ -64,7 +64,7 @@ public static class AndroidPackageValidator
         }
         if (storedPackages == 0 || required.Count != 0)
         {
-            throw new InvalidDataException("APK runtime content is incomplete: OAP packages, settings, type manifest and runtime catalog are required.");
+            throw new InvalidDataException("APK runtime content is incomplete: OAP packages, settings and type manifest are required.");
         }
     }
 

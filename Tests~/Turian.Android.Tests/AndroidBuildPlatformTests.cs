@@ -107,7 +107,7 @@ public sealed class AndroidBuildPlatformTests : IDisposable
         await platform.PrepareAsync(context, TestContext.Current.CancellationToken);
         var assets = Path.Combine(Path.GetDirectoryName(generated.FullPath)!, "AndroidAssets");
         Assert.True(File.Exists(Path.Combine(assets, "Content", "Example.oap")));
-        Assert.True(File.Exists(Path.Combine(assets, "Content", "assetCatalog.json")));
+        Assert.False(File.Exists(Path.Combine(assets, "Content", "assetCatalog.json")));
         Assert.True(File.Exists(Path.Combine(assets, "usercode.typeids.json")));
         Assert.Equal("false", File.ReadAllText(Path.Combine(assets, "android-player.json")));
         File.WriteAllText(Path.Combine(assets, "stale.oap"), "stale");
@@ -159,7 +159,7 @@ public sealed class AndroidBuildPlatformTests : IDisposable
         var apk = Path.Combine(directory, "app.apk");
         using (var archive = ZipFile.Open(apk, ZipArchiveMode.Create))
         {
-            foreach (var name in new[] { "projectSettings.json", "usercode.typeids.json", "Content/assetCatalog.json" })
+            foreach (var name in new[] { "projectSettings.json", "usercode.typeids.json" })
             {
                 using var writer = new StreamWriter(archive.CreateEntry("assets/" + name).Open());
                 writer.Write("{}");
@@ -224,7 +224,7 @@ public sealed class AndroidBuildPlatformTests : IDisposable
         var apk = Path.Combine(directory, "app.apk");
         using (var archive = ZipFile.Open(apk, ZipArchiveMode.Create))
         {
-            foreach (var name in new[] { "projectSettings.json", "usercode.typeids.json", "Content/assetCatalog.json" })
+            foreach (var name in new[] { "projectSettings.json", "usercode.typeids.json" })
             {
                 using var writer = new StreamWriter(archive.CreateEntry("assets/" + name).Open());
                 writer.Write("{}");

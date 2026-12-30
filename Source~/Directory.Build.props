@@ -5,5 +5,7 @@
     <SolutionDir>$(TurianDir)</SolutionDir>
     <NoLocalPackages>true</NoLocalPackages>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Assemblies ship inside exported games: they name their symbol file without the folder it was built in. -->
+    <Features>$(Features);pdb-path-determinism</Features>
   </PropertyGroup>
 </Project>
